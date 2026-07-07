@@ -397,16 +397,36 @@ h2 { font-size: 1.05rem; margin: 18px 0 8px; }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 14px;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.ref-pillar-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.95rem; }
+.ref-pillar-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.95rem; flex: 1; }
 .ref-pillar-capchip {
   font-size: 0.8rem;
   font-weight: 700;
   border-radius: 999px;
   padding: 3px 10px;
   background: var(--surface-2);
+  flex: 0 0 auto;
 }
+.ref-chevron {
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  transition: transform 0.2s ease;
+}
+.ref-pillar.open .ref-chevron { transform: rotate(90deg); }
+
+.ref-pillar-body { display: none; }
+.ref-pillar.open .ref-pillar-body { display: block; }
+
 .ref-habit {
   display: flex;
   justify-content: space-between;
@@ -416,6 +436,7 @@ h2 { font-size: 1.05rem; margin: 18px 0 8px; }
   font-size: 0.9rem;
 }
 .ref-habit span:last-child { color: var(--text-dim); font-weight: 600; flex: 0 0 auto; }
+.ref-detail { color: var(--text-dim); font-weight: 400; }
 
 .ref-mark {
   display: inline-block;

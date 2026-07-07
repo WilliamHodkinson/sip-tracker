@@ -314,21 +314,32 @@ function renderReference() {
   el("ref-list").innerHTML = SIP_CONFIG.pillars
     .map((p) => {
       const color = PILLAR_COLORS[p.id];
-      const available = round2(p.habits.reduce((s, h) => s + h.points, 0));
-      return `<div class="ref-pillar">
-        <div class="ref-pillar-head">
+      return `<div class="ref-pillar" data-pillar="${p.id}">
+        <button class="ref-pillar-head" aria-expanded="false">
           <span class="ref-pillar-title" style="color:${color}">${p.emoji} ${p.name}</span>
-          <span class="ref-pillar-capchip" style="color:${color}">cap ${fmtPts(p.cap)} · ${fmtPts(available)} available</span>
-        </div>
+          <span class="ref-pillar-capchip" style="color:${color}">${fmtPts(p.cap)} max</span>
+          <span class="ref-chevron">▸</span>
+        </button>
+        <div class="ref-pillar-body">
         ${p.habits.map((h) => {
+          const detail = h.detail ? ` <span class="ref-detail">(${h.detail})</span>` : "";
           const marks = [];
           if (h.group) marks.push(`<span class="ref-mark">pick one</span>`);
           if (h.tag) marks.push(`<span class="ref-mark">${h.tag}</span>`);
-          return `<div class="ref-habit"><span>${h.name}${marks.join("")}</span><span>${fmtPts(h.points)}</span></div>`;
+          return `<div class="ref-habit"><span>${h.name}${detail}${marks.join("")}</span><span>${fmtPts(h.points)}</span></div>`;
         }).join("")}
+        </div>
       </div>`;
     })
     .join("");
+
+  el("ref-list").querySelectorAll(".ref-pillar-head").forEach((head) => {
+    head.addEventListener("click", () => {
+      const pillar = head.closest(".ref-pillar");
+      const open = pillar.classList.toggle("open");
+      head.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  });
 
   el("tier-table").innerHTML = SIP_CONFIG.tiers
     .map((t, i) => {

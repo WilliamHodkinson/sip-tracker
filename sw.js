@@ -1,6 +1,6 @@
 // SIP Tracker service worker — app-shell caching for offline use.
 // Bump CACHE_VERSION whenever any shell file changes.
-const CACHE_VERSION = "sip-v1.1.0";
+const CACHE_VERSION = "sip-v1.2.0";
 
 const SHELL = [
   "./",
