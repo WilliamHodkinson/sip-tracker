@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#12141c" />
+  <title>SIP Tracker</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="main">
+    <!-- Daily Tracker -->
+    <section id="view-tracker" class="view active">
+      <header class="tracker-header">
+        <div class="date-nav">
+          <button id="date-prev" class="date-arrow" aria-label="Previous day">‹</button>
+          <div class="date-label">
+            <div id="date-title">Today</div>
+            <div id="date-sub" class="date-sub"></div>
+          </div>
+          <button id="date-next" class="date-arrow" aria-label="Next day">›</button>
+        </div>
+        <button id="date-today" class="today-chip hidden">Back to today</button>
+        <div class="score-banner">
+          <div class="score-big"><span id="score-total">0</span><span class="score-max"> / 15</span></div>
+          <div id="score-tier" class="score-tier">⬜ Missed</div>
+        </div>
+      </header>
+      <div id="pillar-list"></div>
+      <div class="notes-block">
+        <label for="day-notes" class="notes-label">Notes</label>
+        <textarea id="day-notes" rows="3" placeholder="Anything worth remembering about today…"></textarea>
+      </div>
+    </section>
+
+    <!-- History -->
+    <section id="view-history" class="view">
+      <header class="history-header">
+        <button id="month-prev" class="date-arrow" aria-label="Previous month">‹</button>
+        <div id="month-title" class="month-title"></div>
+        <button id="month-next" class="date-arrow" aria-label="Next month">›</button>
+      </header>
+      <div class="cal-weekdays">
+        <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+      </div>
+      <div id="cal-grid" class="cal-grid"></div>
+      <div class="cal-legend" id="cal-legend"></div>
+    </section>
+
+    <!-- Pillars reference -->
+    <section id="view-pillars" class="view">
+      <header class="ref-header"><h1>How points work</h1></header>
+      <div id="ref-list"></div>
+      <div class="ref-tiers">
+        <h2>Daily tiers <span class="ref-cap">(out of 15)</span></h2>
+        <div id="tier-table"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Day detail sheet (History) -->
+  <div id="sheet-backdrop" class="sheet-backdrop hidden">
+    <div id="day-sheet" class="day-sheet" role="dialog" aria-modal="true">
+      <div class="sheet-handle"></div>
+      <div id="sheet-content"></div>
+    </div>
+  </div>
+
+  <nav class="tabbar">
+    <button class="tab active" data-view="tracker"><span class="tab-icon">✅</span>Tracker</button>
+    <button class="tab" data-view="history"><span class="tab-icon">📅</span>History</button>
+    <button class="tab" data-view="pillars"><span class="tab-icon">🏛️</span>Pillars</button>
+  </nav>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

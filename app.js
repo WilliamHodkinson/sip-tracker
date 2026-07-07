@@ -1,0 +1,364 @@
+/* SIP Tracker — app logic. Config lives in config.js (SIP_CONFIG). */
+
+const STORAGE_KEY = "sip-tracker-v1";
+
+const PILLAR_COLORS = {
+  health: "var(--health)",
+  recovery: "var(--recovery)",
+  finance: "var(--finance)",
+  growth: "var(--growth)",
+  sleep: "var(--sleep)",
+};
+
+/* ---------- Storage ---------- */
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { /* corrupt data — start fresh */ }
+  return { days: {} };
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+const data = loadData();
+
+function getDay(dateStr) {
+  return data.days[dateStr] || { habits: [], notes: "" };
+}
+
+function setDay(dateStr, entry) {
+  if (entry.habits.length === 0 && !entry.notes.trim()) {
+    delete data.days[dateStr]; // keep storage clean for untouched days
+  } else {
+    data.days[dateStr] = entry;
+  }
+  saveData();
+}
+
+/* ---------- Dates (local time, YYYY-MM-DD keys) ---------- */
+
+function toKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function fromKey(key) {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function todayKey() {
+  return toKey(new Date());
+}
+
+function addDays(key, n) {
+  const d = fromKey(key);
+  d.setDate(d.getDate() + n);
+  return toKey(d);
+}
+
+/* ---------- Scoring ---------- */
+
+function round2(x) {
+  return Math.round(x * 100) / 100;
+}
+
+function fmtPts(x) {
+  return String(round2(x));
+}
+
+function scoreDay(entry) {
+  const set = new Set(entry.habits);
+  const pillars = {};
+  let total = 0;
+  for (const p of SIP_CONFIG.pillars) {
+    let raw = 0;
+    for (const h of p.habits) if (set.has(h.id)) raw += h.points;
+    raw = round2(raw);
+    const capped = Math.min(raw, p.cap);
+    pillars[p.id] = { raw, capped, cap: p.cap };
+    total += capped;
+  }
+  total = round2(total);
+  return { pillars, total, tier: tierFor(total) };
+}
+
+function tierFor(score) {
+  for (const t of SIP_CONFIG.tiers) {
+    if (score >= t.min) return t;
+  }
+  return SIP_CONFIG.tiers[SIP_CONFIG.tiers.length - 1];
+}
+
+/* ---------- State ---------- */
+
+let trackerDate = todayKey();
+let historyMonth = (() => {
+  const d = new Date();
+  return { year: d.getFullYear(), month: d.getMonth() };
+})();
+
+/* ---------- Tracker view ---------- */
+
+const el = (id) => document.getElementById(id);
+
+function renderTracker() {
+  const entry = getDay(trackerDate);
+  const set = new Set(entry.habits);
+  const scores = scoreDay(entry);
+  const isToday = trackerDate === todayKey();
+
+  const d = fromKey(trackerDate);
+  el("date-title").textContent = isToday
+    ? "Today"
+    : d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
+  el("date-sub").textContent = isToday
+    ? d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+    : "";
+  el("date-next").disabled = isToday;
+  el("date-today").classList.toggle("hidden", isToday);
+
+  el("score-total").textContent = fmtPts(scores.total);
+  el("score-tier").textContent = `${scores.tier.emoji} ${scores.tier.name}`;
+
+  const list = el("pillar-list");
+  list.innerHTML = "";
+  for (const p of SIP_CONFIG.pillars) {
+    const ps = scores.pillars[p.id];
+    const color = PILLAR_COLORS[p.id];
+    const card = document.createElement("div");
+    card.className = "pillar";
+
+    const capped = ps.raw > ps.cap;
+    const pct = Math.min(100, (ps.capped / ps.cap) * 100);
+    card.innerHTML = `
+      <div class="pillar-head">
+        <span class="pillar-title" style="color:${color}">${p.emoji} ${p.name}</span>
+        <span class="pillar-subtotal ${capped ? "capped" : ""}">${fmtPts(ps.capped)} / ${fmtPts(ps.cap)}${capped ? " · capped" : ""}</span>
+      </div>
+      <div class="pillar-bar"><div class="pillar-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+    `;
+
+    for (const h of p.habits) {
+      const done = set.has(h.id);
+      const btn = document.createElement("button");
+      btn.className = "habit" + (done ? " done" : "");
+      btn.innerHTML = `
+        <span class="habit-check" style="${done ? `background:${color}` : ""}">✓</span>
+        <span class="habit-name">${h.name}</span>
+        <span class="habit-pts">${fmtPts(h.points)}</span>
+      `;
+      btn.addEventListener("click", () => toggleHabit(h.id));
+      card.appendChild(btn);
+    }
+    list.appendChild(card);
+  }
+
+  const notes = el("day-notes");
+  if (notes.value !== entry.notes) notes.value = entry.notes;
+}
+
+function toggleHabit(habitId) {
+  const entry = getDay(trackerDate);
+  const idx = entry.habits.indexOf(habitId);
+  if (idx >= 0) entry.habits.splice(idx, 1);
+  else entry.habits.push(habitId);
+  setDay(trackerDate, entry);
+  if (navigator.vibrate) navigator.vibrate(10);
+  renderTracker();
+}
+
+let notesTimer = null;
+function onNotesInput() {
+  clearTimeout(notesTimer);
+  notesTimer = setTimeout(() => {
+    const entry = getDay(trackerDate);
+    entry.notes = el("day-notes").value;
+    setDay(trackerDate, entry);
+  }, 300);
+}
+
+/* ---------- History view ---------- */
+
+function renderHistory() {
+  const { year, month } = historyMonth;
+  const first = new Date(year, month, 1);
+  el("month-title").textContent = first.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+  const grid = el("cal-grid");
+  grid.innerHTML = "";
+
+  const offset = (first.getDay() + 6) % 7; // Monday-first
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const tKey = todayKey();
+
+  for (let i = 0; i < offset; i++) {
+    const cell = document.createElement("div");
+    cell.className = "cal-cell empty";
+    grid.appendChild(cell);
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const key = toKey(new Date(year, month, day));
+    const cell = document.createElement("div");
+    const isFuture = key > tKey;
+    const logged = !!data.days[key];
+
+    cell.className = "cal-cell";
+    if (key === tKey) cell.classList.add("today");
+    if (isFuture) cell.classList.add("future");
+
+    let inner = `<span class="cal-daynum">${day}</span>`;
+    if (logged && !isFuture) {
+      const s = scoreDay(getDay(key));
+      cell.classList.add(`tier-${s.tier.id}`);
+      inner += `<span class="cal-emoji">${s.tier.emoji}</span><span class="cal-score">${fmtPts(s.total)}</span>`;
+    }
+    cell.innerHTML = inner;
+
+    if (!isFuture) cell.addEventListener("click", () => openDaySheet(key));
+    grid.appendChild(cell);
+  }
+
+  el("cal-legend").innerHTML = SIP_CONFIG.tiers
+    .map((t) => `<span>${t.emoji} ${t.name}${t.min > 0 ? ` ${fmtPts(t.min)}+` : ""}</span>`)
+    .join("");
+}
+
+function shiftMonth(delta) {
+  let { year, month } = historyMonth;
+  month += delta;
+  if (month < 0) { month = 11; year--; }
+  if (month > 11) { month = 0; year++; }
+  historyMonth = { year, month };
+  renderHistory();
+}
+
+/* ---------- Day detail sheet ---------- */
+
+function openDaySheet(key) {
+  const entry = getDay(key);
+  const scores = scoreDay(entry);
+  const set = new Set(entry.habits);
+  const d = fromKey(key);
+
+  let html = `
+    <div class="sheet-title">${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
+    <div class="sheet-score">${scores.tier.emoji} ${scores.tier.name} · ${fmtPts(scores.total)} / 15</div>
+  `;
+
+  if (entry.habits.length === 0) {
+    html += `<div class="sheet-empty">Nothing logged for this day.</div>`;
+  } else {
+    for (const p of SIP_CONFIG.pillars) {
+      const done = p.habits.filter((h) => set.has(h.id));
+      if (done.length === 0) continue;
+      const ps = scores.pillars[p.id];
+      html += `<div class="sheet-pillar">
+        <div class="sheet-pillar-head" style="color:${PILLAR_COLORS[p.id]}">
+          <span>${p.emoji} ${p.name}</span><span>${fmtPts(ps.capped)} / ${fmtPts(ps.cap)}</span>
+        </div>
+        ${done.map((h) => `<div class="sheet-habit"><span>${h.name}</span><span>${fmtPts(h.points)}</span></div>`).join("")}
+      </div>`;
+    }
+  }
+
+  if (entry.notes.trim()) {
+    html += `<div class="sheet-notes">${escapeHtml(entry.notes)}</div>`;
+  }
+
+  html += `<button class="sheet-edit" id="sheet-edit-btn">Edit this day</button>`;
+
+  el("sheet-content").innerHTML = html;
+  el("sheet-backdrop").classList.remove("hidden");
+  el("sheet-edit-btn").addEventListener("click", () => {
+    closeDaySheet();
+    trackerDate = key;
+    switchView("tracker");
+  });
+}
+
+function closeDaySheet() {
+  el("sheet-backdrop").classList.add("hidden");
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/* ---------- Pillars reference view ---------- */
+
+function renderReference() {
+  el("ref-list").innerHTML = SIP_CONFIG.pillars
+    .map((p) => {
+      const color = PILLAR_COLORS[p.id];
+      const available = round2(p.habits.reduce((s, h) => s + h.points, 0));
+      return `<div class="ref-pillar">
+        <div class="ref-pillar-head">
+          <span class="ref-pillar-title" style="color:${color}">${p.emoji} ${p.name}</span>
+          <span class="ref-pillar-capchip" style="color:${color}">cap ${fmtPts(p.cap)} · ${fmtPts(available)} available</span>
+        </div>
+        ${p.habits.map((h) => `<div class="ref-habit"><span>${h.name}</span><span>${fmtPts(h.points)}</span></div>`).join("")}
+      </div>`;
+    })
+    .join("");
+
+  el("tier-table").innerHTML = SIP_CONFIG.tiers
+    .map((t, i) => {
+      const upper = i === 0 ? null : round2(SIP_CONFIG.tiers[i - 1].min - 0.1);
+      const range = i === 0 ? `${fmtPts(t.min)}+` : t.min > 0 ? `${fmtPts(t.min)} – ${fmtPts(upper)}` : `below ${fmtPts(SIP_CONFIG.tiers[i - 1].min)}`;
+      return `<div class="tier-row"><span>${t.emoji} ${t.name}</span><span>${range}</span></div>`;
+    })
+    .join("");
+}
+
+/* ---------- Views / tabs ---------- */
+
+function switchView(name) {
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.view === name));
+  if (name === "tracker") renderTracker();
+  if (name === "history") renderHistory();
+  if (name === "pillars") renderReference();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- Init ---------- */
+
+document.querySelectorAll(".tab").forEach((t) => {
+  t.addEventListener("click", () => switchView(t.dataset.view));
+});
+
+el("date-prev").addEventListener("click", () => { trackerDate = addDays(trackerDate, -1); renderTracker(); });
+el("date-next").addEventListener("click", () => { trackerDate = addDays(trackerDate, 1); renderTracker(); });
+el("date-today").addEventListener("click", () => { trackerDate = todayKey(); renderTracker(); });
+el("day-notes").addEventListener("input", onNotesInput);
+el("month-prev").addEventListener("click", () => shiftMonth(-1));
+el("month-next").addEventListener("click", () => shiftMonth(1));
+el("sheet-backdrop").addEventListener("click", (e) => {
+  if (e.target === el("sheet-backdrop")) closeDaySheet();
+});
+
+// Refresh "today" if the app sits open across midnight
+setInterval(() => {
+  const t = todayKey();
+  if (trackerDate !== t && el("date-next").disabled) {
+    // was viewing "today" — follow the new day
+    trackerDate = t;
+    if (document.querySelector("#view-tracker.active")) renderTracker();
+  }
+}, 60_000);
+
+renderTracker();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* offline install unavailable */ });
+  });
+}
