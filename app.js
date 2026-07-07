@@ -10,6 +10,12 @@ const PILLAR_COLORS = {
   sleep: "var(--sleep)",
 };
 
+// Flat id -> habit lookup, so toggle logic can read a habit's group/tag.
+const HABIT_BY_ID = {};
+for (const p of SIP_CONFIG.pillars) {
+  for (const h of p.habits) HABIT_BY_ID[h.id] = h;
+}
+
 /* ---------- Storage ---------- */
 
 function loadData() {
@@ -149,9 +155,11 @@ function renderTracker() {
       const done = set.has(h.id);
       const btn = document.createElement("button");
       btn.className = "habit" + (done ? " done" : "");
+      const checkClass = "habit-check" + (h.group ? " radio" : "");
+      const tag = h.tag ? `<span class="habit-tag">${h.tag}</span>` : "";
       btn.innerHTML = `
-        <span class="habit-check" style="${done ? `background:${color}` : ""}">✓</span>
-        <span class="habit-name">${h.name}</span>
+        <span class="${checkClass}" style="${done ? `background:${color}` : ""}">✓</span>
+        <span class="habit-name">${h.name}${tag}</span>
         <span class="habit-pts">${fmtPts(h.points)}</span>
       `;
       btn.addEventListener("click", () => toggleHabit(h.id));
@@ -167,8 +175,16 @@ function renderTracker() {
 function toggleHabit(habitId) {
   const entry = getDay(trackerDate);
   const idx = entry.habits.indexOf(habitId);
-  if (idx >= 0) entry.habits.splice(idx, 1);
-  else entry.habits.push(habitId);
+  if (idx >= 0) {
+    entry.habits.splice(idx, 1);
+  } else {
+    // Radio-button pairs: selecting one clears any other habit in its group.
+    const group = HABIT_BY_ID[habitId]?.group;
+    if (group) {
+      entry.habits = entry.habits.filter((id) => HABIT_BY_ID[id]?.group !== group);
+    }
+    entry.habits.push(habitId);
+  }
   setDay(trackerDate, entry);
   if (navigator.vibrate) navigator.vibrate(10);
   renderTracker();
@@ -304,7 +320,12 @@ function renderReference() {
           <span class="ref-pillar-title" style="color:${color}">${p.emoji} ${p.name}</span>
           <span class="ref-pillar-capchip" style="color:${color}">cap ${fmtPts(p.cap)} · ${fmtPts(available)} available</span>
         </div>
-        ${p.habits.map((h) => `<div class="ref-habit"><span>${h.name}</span><span>${fmtPts(h.points)}</span></div>`).join("")}
+        ${p.habits.map((h) => {
+          const marks = [];
+          if (h.group) marks.push(`<span class="ref-mark">pick one</span>`);
+          if (h.tag) marks.push(`<span class="ref-mark">${h.tag}</span>`);
+          return `<div class="ref-habit"><span>${h.name}${marks.join("")}</span><span>${fmtPts(h.points)}</span></div>`;
+        }).join("")}
       </div>`;
     })
     .join("");
