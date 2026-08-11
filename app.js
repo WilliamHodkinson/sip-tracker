@@ -3,8 +3,8 @@
 const STORAGE_KEY = "sip-tracker-v1";
 
 const PILLAR_COLORS = {
-  health: "var(--health)",
-  recovery: "var(--recovery)",
+  fitness: "var(--health)",
+  health: "var(--recovery)",
   finance: "var(--finance)",
   growth: "var(--growth)",
   sleep: "var(--sleep)",
@@ -30,7 +30,28 @@ function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
+// Rewrite any stored habit ids that were renamed/repillared (per SIP_ID_MIGRATIONS)
+// so old logged days keep scoring under their new pillar/points. Ids with no mapping
+// (genuinely removed habits) are left untouched — they're picked up as legacy entries
+// in the day-detail sheet instead of being lost. Idempotent: safe to run on every load.
+function migrateHabitIds(rawData) {
+  let changed = false;
+  for (const key of Object.keys(rawData.days)) {
+    const entry = rawData.days[key];
+    if (!entry.habits || entry.habits.length === 0) continue;
+    const migrated = [];
+    for (const id of entry.habits) {
+      const newId = SIP_ID_MIGRATIONS[id] || id;
+      if (newId !== id) changed = true;
+      if (!migrated.includes(newId)) migrated.push(newId);
+    }
+    entry.habits = migrated;
+  }
+  return changed;
+}
+
 const data = loadData();
+if (migrateHabitIds(data)) saveData();
 
 function getDay(dateStr) {
   return data.days[dateStr] || { habits: [], notes: "" };
@@ -283,6 +304,16 @@ function openDaySheet(key) {
         ${done.map((h) => `<div class="sheet-habit"><span>${h.name}</span><span>${fmtPts(h.points)}</span></div>`).join("")}
       </div>`;
     }
+
+    // Habits logged under an id that no longer exists in any pillar (removed in a
+    // later config update) — shown for the record but excluded from scoring.
+    const legacyIds = entry.habits.filter((id) => !HABIT_BY_ID[id]);
+    if (legacyIds.length > 0) {
+      html += `<div class="sheet-pillar sheet-legacy">
+        <div class="sheet-pillar-head"><span>🗄️ No longer tracked</span></div>
+        ${legacyIds.map((id) => `<div class="sheet-habit"><span>${SIP_LEGACY_HABIT_LABELS[id] || id}</span><span>not scored</span></div>`).join("")}
+      </div>`;
+    }
   }
 
   if (entry.notes.trim()) {
@@ -322,11 +353,13 @@ function renderReference() {
         </button>
         <div class="ref-pillar-body">
         ${p.habits.map((h) => {
-          const detail = h.detail ? ` <span class="ref-detail">(${h.detail})</span>` : "";
+          // refLabel replaces the whole label outright (e.g. "Skincare Routine");
+          // detail appends a bracketed aside to the clean name (e.g. "Diet (Home-cooked meals)").
+          const label = h.refLabel ? h.refLabel : h.detail ? `${h.name} <span class="ref-detail">(${h.detail})</span>` : h.name;
           const marks = [];
           if (h.group) marks.push(`<span class="ref-mark">pick one</span>`);
           if (h.tag) marks.push(`<span class="ref-mark">${h.tag}</span>`);
-          return `<div class="ref-habit"><span>${h.name}${detail}${marks.join("")}</span><span>${fmtPts(h.points)}</span></div>`;
+          return `<div class="ref-habit"><span>${label}${marks.join("")}</span><span>${fmtPts(h.points)}</span></div>`;
         }).join("")}
         </div>
       </div>`;
