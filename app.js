@@ -90,6 +90,28 @@ function addDays(key, n) {
   return toKey(d);
 }
 
+// Monday of the standard calendar week (Mon–Sun) containing this date.
+// Weeks are not month-bounded: the returned week can span two calendar months.
+function startOfWeek(key) {
+  const d = fromKey(key);
+  const dow = (d.getDay() + 6) % 7; // 0 = Monday
+  d.setDate(d.getDate() - dow);
+  return toKey(d);
+}
+
+function weekKeys(mondayKey) {
+  const keys = [];
+  for (let i = 0; i < 7; i++) keys.push(addDays(mondayKey, i));
+  return keys;
+}
+
+function monthKeys(year, month) {
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const keys = [];
+  for (let day = 1; day <= daysInMonth; day++) keys.push(toKey(new Date(year, month, day)));
+  return keys;
+}
+
 /* ---------- Scoring ---------- */
 
 function round2(x) {
@@ -121,6 +143,44 @@ function tierFor(score) {
     if (score >= t.min) return t;
   }
   return SIP_CONFIG.tiers[SIP_CONFIG.tiers.length - 1];
+}
+
+// Week/month tiers scale the daily thresholds by (period max / daily max), so a
+// change to the daily tier config automatically stays consistent at every scale
+// (e.g. weekly max 105 -> ratio 7 -> Gold 13.5*7 = 94.5, matching the spec exactly).
+function periodTierFor(total, max) {
+  const ratio = max / SIP_CONFIG.maxScore;
+  for (const t of SIP_CONFIG.tiers) {
+    if (total >= t.min * ratio) return t;
+  }
+  return SIP_CONFIG.tiers[SIP_CONFIG.tiers.length - 1];
+}
+
+function periodThresholds(max) {
+  const ratio = max / SIP_CONFIG.maxScore;
+  return SIP_CONFIG.tiers.filter((t) => t.min > 0).map((t) => ({ ...t, value: round2(t.min * ratio) }));
+}
+
+// Sums points across whatever dates in `keys` have a logged entry; dates with no
+// entry are simply skipped (consistent with how the calendar treats un-logged days).
+// Future dates never count, mirroring the calendar's isFuture guard — a real day can
+// never carry a future-dated entry through the UI, but this keeps totals correct
+// regardless (e.g. if the range includes days after today, as month ranges do).
+function computePeriodStats(keys) {
+  let total = 0;
+  let loggedCount = 0;
+  const tierCounts = { gold: 0, silver: 0, bronze: 0, missed: 0 };
+  const tKey = todayKey();
+  for (const key of keys) {
+    if (key > tKey) continue;
+    const dayEntry = data.days[key];
+    if (!dayEntry) continue;
+    loggedCount++;
+    const s = scoreDay(dayEntry);
+    total += s.total;
+    tierCounts[s.tier.id] = (tierCounts[s.tier.id] || 0) + 1;
+  }
+  return { total: round2(total), loggedCount, tierCounts };
 }
 
 /* ---------- State ---------- */
@@ -266,6 +326,71 @@ function renderHistory() {
   el("cal-legend").innerHTML = SIP_CONFIG.tiers
     .map((t) => `<span>${t.emoji} ${t.name}${t.min > 0 ? ` ${fmtPts(t.min)}+` : ""}</span>`)
     .join("");
+
+  renderWeekMonthProgress();
+}
+
+function formatWeekRange(startKey, endKey) {
+  const s = fromKey(startKey), e = fromKey(endKey);
+  const sameMonth = s.getMonth() === e.getMonth() && s.getFullYear() === e.getFullYear();
+  const startLabel = s.toLocaleDateString("en-GB", sameMonth ? { day: "numeric" } : { day: "numeric", month: "short" });
+  const endLabel = e.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return `${startLabel} – ${endLabel}`;
+}
+
+// "This Week" / "This Month" always track today's actual week/month — independent of
+// whichever month the calendar above is currently browsing — so they read as a live
+// current-progress widget rather than something that moves when you navigate history.
+function renderWeekMonthProgress() {
+  const tKey = todayKey();
+
+  const monday = startOfWeek(tKey);
+  const wKeys = weekKeys(monday);
+  renderPeriodCard("week-progress", "This Week", formatWeekRange(wKeys[0], wKeys[6]), wKeys, 15 * 7);
+
+  const td = fromKey(tKey);
+  const year = td.getFullYear(), month = td.getMonth();
+  const mKeys = monthKeys(year, month);
+  const monthLabel = td.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  renderPeriodCard("month-progress", "This Month", monthLabel, mKeys, 15 * mKeys.length);
+}
+
+function renderPeriodCard(containerId, label, sublabel, keys, max) {
+  const stats = computePeriodStats(keys);
+  const tier = periodTierFor(stats.total, max);
+  const thresholds = periodThresholds(max);
+  const fillPct = Math.min(100, (stats.total / max) * 100);
+  const tierColor = `var(--${tier.id})`;
+
+  const markers = thresholds
+    .map((t) => {
+      const leftPct = Math.min(100, (t.value / max) * 100);
+      return `<div class="period-marker" style="left:${leftPct}%" title="${t.name} ${fmtPts(t.value)}+">
+        <span class="period-marker-tick"></span>
+      </div>`;
+    })
+    .join("");
+
+  const breakdown = SIP_CONFIG.tiers
+    .map((t) => `<span class="period-chip">${t.emoji} ${stats.tierCounts[t.id] || 0}</span>`)
+    .join("");
+
+  el(containerId).innerHTML = `
+    <div class="period-head">
+      <div>
+        <div class="period-title">${label}</div>
+        <div class="period-sub">${sublabel}</div>
+      </div>
+      <div class="period-tier" style="color:${tierColor}">${tier.emoji} ${tier.name}</div>
+    </div>
+    <div class="period-score">${fmtPts(stats.total)}<span class="period-max"> / ${fmtPts(max)}</span></div>
+    <div class="period-days">${stats.loggedCount} of ${keys.length} days logged</div>
+    <div class="period-bar">
+      <div class="period-bar-fill" style="width:${fillPct}%;background:${tierColor}"></div>
+      ${markers}
+    </div>
+    <div class="period-breakdown">${breakdown}</div>
+  `;
 }
 
 function shiftMonth(delta) {

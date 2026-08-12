@@ -298,6 +298,111 @@ h2 { font-size: 1.05rem; margin: 18px 0 8px; }
   color: var(--text-dim);
 }
 
+/* ---------- Week / month progress ---------- */
+
+.period-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.period-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 16px 16px;
+}
+
+.period-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.period-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.period-sub {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  margin-top: 1px;
+}
+
+.period-tier {
+  font-weight: 700;
+  font-size: 0.9rem;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.period-score {
+  font-size: 1.6rem;
+  font-weight: 800;
+  margin-top: 10px;
+}
+.period-max { font-size: 0.95rem; font-weight: 500; color: var(--text-dim); }
+
+.period-days {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.period-bar {
+  position: relative;
+  height: 10px;
+  background: var(--surface-2);
+  border-radius: 999px;
+  margin-top: 14px;
+  overflow: visible;
+}
+
+.period-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.period-marker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 0;
+  transform: translateX(-50%);
+}
+
+.period-marker-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.5);
+  border-radius: 1px;
+}
+
+.period-breakdown {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+.period-chip {
+  background: var(--surface-2);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-weight: 600;
+}
+
 /* ---------- Day detail sheet ---------- */
 
 .sheet-backdrop {
